@@ -1,4 +1,4 @@
-const cacheName = 'lehrzeit-v17-' + self.registration.scope;
+const cacheName = 'lehrzeit-v18-' + self.registration.scope;
 const assets = ['./', './index.html', './style.css', './app.js', './dropbox.js', './manifest.webmanifest', './icon.png'];
 self.addEventListener('install', event => {
   const requests = assets.map(asset => new Request(new URL(asset,self.registration.scope),{cache:'reload'}));

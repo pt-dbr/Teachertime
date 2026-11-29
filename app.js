@@ -625,8 +625,10 @@ function dropboxSyncSettings() {
     ${configured ? button('Jetzt synchronisieren','dropboxSyncSync')+button('Dropbox trennen','dropboxSyncDisconnect') : ''}</div></section>`;
 }
 function dropboxSyncConnect() {
-  edit('Dropbox verbinden',`<p>Lehrzeit synchronisiert dann mit deinem privaten Dropbox-Konto. Verwende auf allen Geräten denselben Dropbox-App-Key.</p>
-    <label>Dropbox-App-Key <input name="clientId" required value="${escape(dropboxSync.configured())}" autocapitalize="none" spellcheck="false" ${dropboxSync.configured() ? 'readonly' : ''}></label>
+  const configured = dropboxSync.configured();
+  const defaultAppKey = '48kq4r0o8iglwg4';
+  edit('Dropbox verbinden',`<p>Lehrzeit synchronisiert dann mit deinem privaten Dropbox-Konto. Melde dich mit deinem eigenen Dropbox-Konto an.</p>
+    <label>Dropbox-App-Key <input name="clientId" required value="${escape(configured || defaultAppKey)}" autocapitalize="none" spellcheck="false" ${configured ? 'readonly' : ''}></label>
     <p class="muted">Redirect URI für die Dropbox-App<br><code>${escape(dropboxSync.redirectUri())}</code></p>`, async values => {
     await dropboxSync.signIn(values.get('clientId').trim());
     return true;
