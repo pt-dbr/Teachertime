@@ -114,3 +114,9 @@ dialog{border:1px solid var(--line);border-radius:22px;padding:24px;width:min(92
 .work-grid thead th{padding:5px 3px}
 .work-grid .grid-add,.work-grid .grid-record-cont{min-height:28px}
 .work-grid .grid-slot{min-height:34px;margin:0;padding:3px 4px}
+
+@media (max-width:659px){
+  .morning-card .week-grid{min-width:800px}
+  .morning-card .lesson-normal{grid-template-columns:minmax(0,1fr)}
+  .morning-card .lesson-actions button{width:50%;min-height:40px}
+}
