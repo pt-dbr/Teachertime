@@ -1,5 +1,5 @@
-const cacheName = 'lehrzeit-v15-' + self.registration.scope;
-const assets = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icon.png'];
+const cacheName = 'lehrzeit-v16-' + self.registration.scope;
+const assets = ['./', './index.html', './style.css', './app.js', './onedrive.js', './manifest.webmanifest', './icon.png'];
 self.addEventListener('install', event => {
   const requests = assets.map(asset => new Request(new URL(asset,self.registration.scope),{cache:'reload'}));
   event.waitUntil(caches.open(cacheName)

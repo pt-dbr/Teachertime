@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://login.microsoftonline.com https://graph.microsoft.com https://files.1drv.com https://*.files.1drv.com https://files.live.com https://*.files.live.com https://storage.live.com https://*.storage.live.com https://*.onedrive.com https://onedrive.com; form-action 'none'; object-src 'none'; base-uri 'none'; img-src 'self' blob:; worker-src 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#12483d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon.png">
 <link rel="stylesheet" href="./style.css">
+<script src="./onedrive.js" defer></script>
 <script src="./app.js" defer></script>
 <title>Lehrzeit</title>
 </head>

@@ -51,6 +51,7 @@ function save(update) {
     localStorage.setItem(storageKey, JSON.stringify(next));
     data = next;
     render();
+    if (typeof oneDrive !== 'undefined') oneDrive.schedule();
     return true;
   } catch (error) {
     note(error.message === 'timer' ? 'Für diesen Bereich läuft bereits ein Timer.' : 'Änderung konnte lokal nicht gespeichert werden.');
@@ -615,8 +616,41 @@ function statsView() {
     ${unassignedPresence ? `<div class="row"><strong>Anwesenheit ohne Zuordnung</strong><span>${duration(unassignedPresence)}</span></div>` : ''}
     <p class="muted space">Abgelaufene Wochenplantermine und Vertretungen zählen automatisch. Andere Einzeltermine zählen nach der Erfassung. Überschneidungen zählen in der Arbeitszeit einmal.</p></section>${balanceView()}`;
 }
+function oneDriveSettings() {
+  if (typeof oneDrive === 'undefined') return '';
+  const configured = oneDrive.configured();
+  return `<section><h2 class="section-title">Synchronisierung</h2><p>Du kannst Lehrzeit lokal nutzen oder mit deinem privaten OneDrive verbinden. Bei aktiver Verbindung werden Einträge, Stundenplan und Ermäßigungsregeln im OneDrive-App-Ordner gespeichert.</p>
+    <p id="oneDriveStatus" class="muted space" role="status">${escape(oneDrive.status() || (configured ? 'OneDrive eingerichtet' : 'Nur lokal'))}</p>
+    <div class="actions space">${button(configured ? 'Erneut anmelden' : 'OneDrive verbinden','oneDriveConnect')}
+    ${configured ? button('Jetzt synchronisieren','oneDriveSync')+button('OneDrive trennen','oneDriveDisconnect') : ''}</div></section>`;
+}
+function oneDriveConnect() {
+  edit('OneDrive verbinden',`<p>Lehrzeit synchronisiert dann mit deinem privaten Microsoft-Konto. Verwende auf allen Geräten dieselbe Microsoft-Anwendungs-ID.</p>
+    <label>Anwendungs-ID (Client-ID) <input name="clientId" required value="${escape(oneDrive.configured())}" autocapitalize="none" spellcheck="false" ${oneDrive.configured() ? 'readonly' : ''}></label>
+    <p class="muted">Umleitungsadresse für die Microsoft-App-Registrierung<br><code>${escape(oneDrive.redirectUri())}</code></p>`, async values => {
+    await oneDrive.signIn(values.get('clientId').trim());
+    return true;
+  });
+  editor.querySelector('.primary').textContent = 'Bei Microsoft anmelden';
+}
+function normalizeSync(data) {
+  const active = new Map();
+  const entries = data.entries.slice().sort((a,b) => a.start-b.start || a.id.localeCompare(b.id));
+  for (const entry of entries) {
+    if (entry.end !== null) continue;
+    const type = entry.kind === presence ? presence : 'work';
+    const previous = active.get(type);
+    if (previous) {
+      const index = entries.indexOf(previous);
+      entries[index] = {...previous,end:Math.max(previous.start+1,entry.start)};
+    }
+    active.set(type,entry);
+  }
+  const scheduleStarts = [...new Set([...data.scheduleStarts,...data.slots.flatMap(slot => slot.scheduleFrom ? [slot.scheduleFrom] : [])])];
+  return {...data,entries,scheduleStarts};
+}
 function settingsView() {
-  return heading('Einstellungen')+allowanceSettings()+`<section><h2 class="section-title">Deine Daten</h2><p>Lehrzeit speichert Einträge und Stundenplan in diesem Browser. Beim Löschen der Website-Daten gehen die Einträge verloren. Sichere deine Daten bei Bedarf in „Auf meinem iPad“.</p><div class="actions space">${button('Sicherung laden','restore')}${button('Sicherung speichern','export')}</div></section>
+  return heading('Einstellungen')+allowanceSettings()+oneDriveSettings()+`<section><h2 class="section-title">Deine Daten</h2><p>Lehrzeit speichert Einträge und Stundenplan in diesem Browser. Beim Löschen der Website-Daten gehen die Einträge verloren. Sichere deine Daten bei Bedarf in „Auf meinem iPad“.</p><div class="actions space">${button('Sicherung laden','restore')}${button('Sicherung speichern','export')}</div></section>
 `;
 }
 function render() {
@@ -907,6 +941,14 @@ document.addEventListener('click', event => {
     case 'allowance': allowanceEditor(value); break;
     case 'export': exportBackup(); break;
     case 'restore': restore(); break;
+    case 'oneDriveConnect': if (!oneDrive.busy()) oneDriveConnect(); break;
+    case 'oneDriveSync': oneDrive.sync(true); break;
+    case 'oneDriveDisconnect':
+      if (!oneDrive.busy() && confirm('OneDrive trennen? Deine lokalen Daten und die Dateien in OneDrive bleiben erhalten.')) {
+        oneDrive.unbind();
+        render();
+      }
+      break;
   }
 });
 main.addEventListener('change', event => {
@@ -918,14 +960,46 @@ main.addEventListener('change', event => {
   render();
 });
 window.addEventListener('storage', event => {
-  if (event.key === storageKey && event.newValue) { data = JSON.parse(event.newValue); render(); }
+  if (event.key === storageKey && event.newValue) {
+    data = JSON.parse(event.newValue);
+    render();
+    if (typeof oneDrive !== 'undefined') oneDrive.schedule();
+  }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) cancelGridSelection();
   else render();
 });
 setInterval(updateClock,1000);
+if (typeof oneDrive !== 'undefined') {
+  const callback = new URLSearchParams(location.hash.slice(1));
+  if (callback.has('code') || callback.has('error')) tab = 'settings';
+}
 render();
+if (typeof oneDrive !== 'undefined' && !readError) {
+  oneDrive.init({
+    config:storageKey+'onedrive:config', meta:storageKey+'onedrive:meta',
+    tokens:storageKey+'onedrive:tokens', login:storageKey+'onedrive:login',
+    load:() => {
+      const json = localStorage.getItem(storageKey);
+      return json ? JSON.parse(json) : data;
+    },
+    normalize:normalizeSync,
+    validate:snapshot => validBackup({version:1,school:null,...snapshot}),
+    commit:snapshot => {
+      const json = localStorage.getItem(storageKey);
+      const next = {...(json ? JSON.parse(json) : data),...snapshot};
+      localStorage.setItem(storageKey,JSON.stringify(next));
+      data = next;
+      render();
+    },
+    status:message => {
+      const element = document.querySelector('#oneDriveStatus');
+      if (element) element.textContent = message;
+      else if (message.startsWith('Die Microsoft-Anmeldung') || message.startsWith('Microsoft-Anmeldung')) note(message);
+    }
+  });
+}
 if ('serviceWorker' in navigator) {
   const workers = navigator.serviceWorker;
   let controller = workers.controller;
