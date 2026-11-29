@@ -51,7 +51,7 @@ function save(update) {
     localStorage.setItem(storageKey, JSON.stringify(next));
     data = next;
     render();
-    if (typeof oneDrive !== 'undefined') oneDrive.schedule();
+    if (typeof dropboxSync !== 'undefined') dropboxSync.schedule();
     return true;
   } catch (error) {
     note(error.message === 'timer' ? 'Für diesen Bereich läuft bereits ein Timer.' : 'Änderung konnte lokal nicht gespeichert werden.');
@@ -616,22 +616,22 @@ function statsView() {
     ${unassignedPresence ? `<div class="row"><strong>Anwesenheit ohne Zuordnung</strong><span>${duration(unassignedPresence)}</span></div>` : ''}
     <p class="muted space">Abgelaufene Wochenplantermine und Vertretungen zählen automatisch. Andere Einzeltermine zählen nach der Erfassung. Überschneidungen zählen in der Arbeitszeit einmal.</p></section>${balanceView()}`;
 }
-function oneDriveSettings() {
-  if (typeof oneDrive === 'undefined') return '';
-  const configured = oneDrive.configured();
-  return `<section><h2 class="section-title">Synchronisierung</h2><p>Du kannst Lehrzeit lokal nutzen oder mit deinem privaten OneDrive verbinden. Bei aktiver Verbindung werden Einträge, Stundenplan und Ermäßigungsregeln im OneDrive-App-Ordner gespeichert.</p>
-    <p id="oneDriveStatus" class="muted space" role="status">${escape(oneDrive.status() || (configured ? 'OneDrive eingerichtet' : 'Nur lokal'))}</p>
-    <div class="actions space">${button(configured ? 'Erneut anmelden' : 'OneDrive verbinden','oneDriveConnect')}
-    ${configured ? button('Jetzt synchronisieren','oneDriveSync')+button('OneDrive trennen','oneDriveDisconnect') : ''}</div></section>`;
+function dropboxSyncSettings() {
+  if (typeof dropboxSync === 'undefined') return '';
+  const configured = dropboxSync.configured();
+  return `<section><h2 class="section-title">Synchronisierung</h2><p>Du kannst Lehrzeit lokal nutzen oder mit deiner privaten Dropbox verknüpfen. Bei aktiver Verbindung werden Einträge, Stundenplan und Ermäßigungsregeln im Dropbox-App-Ordner gespeichert.</p>
+    <p id="dropboxSyncStatus" class="muted space" role="status">${escape(dropboxSync.status() || (configured ? 'Dropbox eingerichtet' : 'Nur lokal'))}</p>
+    <div class="actions space">${button(configured ? 'Erneut anmelden' : 'Dropbox verbinden','dropboxSyncConnect')}
+    ${configured ? button('Jetzt synchronisieren','dropboxSyncSync')+button('Dropbox trennen','dropboxSyncDisconnect') : ''}</div></section>`;
 }
-function oneDriveConnect() {
-  edit('OneDrive verbinden',`<p>Lehrzeit synchronisiert dann mit deinem privaten Microsoft-Konto. Verwende auf allen Geräten dieselbe Microsoft-Anwendungs-ID.</p>
-    <label>Anwendungs-ID (Client-ID) <input name="clientId" required value="${escape(oneDrive.configured())}" autocapitalize="none" spellcheck="false" ${oneDrive.configured() ? 'readonly' : ''}></label>
-    <p class="muted">Umleitungsadresse für die Microsoft-App-Registrierung<br><code>${escape(oneDrive.redirectUri())}</code></p>`, async values => {
-    await oneDrive.signIn(values.get('clientId').trim());
+function dropboxSyncConnect() {
+  edit('Dropbox verbinden',`<p>Lehrzeit synchronisiert dann mit deinem privaten Dropbox-Konto. Verwende auf allen Geräten denselben Dropbox-App-Key.</p>
+    <label>Dropbox-App-Key <input name="clientId" required value="${escape(dropboxSync.configured())}" autocapitalize="none" spellcheck="false" ${dropboxSync.configured() ? 'readonly' : ''}></label>
+    <p class="muted">Redirect URI für die Dropbox-App<br><code>${escape(dropboxSync.redirectUri())}</code></p>`, async values => {
+    await dropboxSync.signIn(values.get('clientId').trim());
     return true;
   });
-  editor.querySelector('.primary').textContent = 'Bei Microsoft anmelden';
+  editor.querySelector('.primary').textContent = 'Bei Dropbox anmelden';
 }
 function normalizeSync(data) {
   const active = new Map();
@@ -650,7 +650,7 @@ function normalizeSync(data) {
   return {...data,entries,scheduleStarts};
 }
 function settingsView() {
-  return heading('Einstellungen')+allowanceSettings()+oneDriveSettings()+`<section><h2 class="section-title">Deine Daten</h2><p>Lehrzeit speichert Einträge und Stundenplan in diesem Browser. Beim Löschen der Website-Daten gehen die Einträge verloren. Sichere deine Daten bei Bedarf in „Auf meinem iPad“.</p><div class="actions space">${button('Sicherung laden','restore')}${button('Sicherung speichern','export')}</div></section>
+  return heading('Einstellungen')+allowanceSettings()+dropboxSyncSettings()+`<section><h2 class="section-title">Deine Daten</h2><p>Lehrzeit speichert Einträge und Stundenplan in diesem Browser. Beim Löschen der Website-Daten gehen die Einträge verloren. Sichere deine Daten bei Bedarf in „Auf meinem iPad“.</p><div class="actions space">${button('Sicherung laden','restore')}${button('Sicherung speichern','export')}</div></section>
 `;
 }
 function render() {
@@ -941,11 +941,11 @@ document.addEventListener('click', event => {
     case 'allowance': allowanceEditor(value); break;
     case 'export': exportBackup(); break;
     case 'restore': restore(); break;
-    case 'oneDriveConnect': if (!oneDrive.busy()) oneDriveConnect(); break;
-    case 'oneDriveSync': oneDrive.sync(true); break;
-    case 'oneDriveDisconnect':
-      if (!oneDrive.busy() && confirm('OneDrive trennen? Deine lokalen Daten und die Dateien in OneDrive bleiben erhalten.')) {
-        oneDrive.unbind();
+    case 'dropboxSyncConnect': if (!dropboxSync.busy()) dropboxSyncConnect(); break;
+    case 'dropboxSyncSync': dropboxSync.sync(true); break;
+    case 'dropboxSyncDisconnect':
+      if (!dropboxSync.busy() && confirm('Dropbox trennen? Deine lokalen Daten und die Dateien in Dropbox bleiben erhalten.')) {
+        dropboxSync.unbind();
         render();
       }
       break;
@@ -963,7 +963,7 @@ window.addEventListener('storage', event => {
   if (event.key === storageKey && event.newValue) {
     data = JSON.parse(event.newValue);
     render();
-    if (typeof oneDrive !== 'undefined') oneDrive.schedule();
+    if (typeof dropboxSync !== 'undefined') dropboxSync.schedule();
   }
 });
 document.addEventListener('visibilitychange', () => {
@@ -971,15 +971,19 @@ document.addEventListener('visibilitychange', () => {
   else render();
 });
 setInterval(updateClock,1000);
-if (typeof oneDrive !== 'undefined') {
-  const callback = new URLSearchParams(location.hash.slice(1));
-  if (callback.has('code') || callback.has('error')) tab = 'settings';
+if (typeof dropboxSync !== 'undefined') {
+  const callback = new URLSearchParams(location.search);
+  if (callback.has('state') && (callback.has('code') || callback.has('error'))) tab = 'settings';
 }
 render();
-if (typeof oneDrive !== 'undefined' && !readError) {
-  oneDrive.init({
-    config:storageKey+'onedrive:config', meta:storageKey+'onedrive:meta',
-    tokens:storageKey+'onedrive:tokens', login:storageKey+'onedrive:login',
+if (typeof dropboxSync !== 'undefined' && !readError) {
+  try {
+    for (const key of ['config','meta']) localStorage.removeItem(storageKey+'onedrive:'+key);
+    for (const key of ['tokens','login']) sessionStorage.removeItem(storageKey+'onedrive:'+key);
+  } catch { /* Some browser modes restrict storage. */ }
+  dropboxSync.init({
+    config:storageKey+'dropbox:config', meta:storageKey+'dropbox:meta',
+    tokens:storageKey+'dropbox:tokens', login:storageKey+'dropbox:login',
     load:() => {
       const json = localStorage.getItem(storageKey);
       return json ? JSON.parse(json) : data;
@@ -994,9 +998,9 @@ if (typeof oneDrive !== 'undefined' && !readError) {
       render();
     },
     status:message => {
-      const element = document.querySelector('#oneDriveStatus');
+      const element = document.querySelector('#dropboxSyncStatus');
       if (element) element.textContent = message;
-      else if (message.startsWith('Die Microsoft-Anmeldung') || message.startsWith('Microsoft-Anmeldung')) note(message);
+      else if (message.startsWith('Die Dropbox-Anmeldung') || message.startsWith('Dropbox-Anmeldung')) note(message);
     }
   });
 }
